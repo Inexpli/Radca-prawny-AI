@@ -6,37 +6,37 @@ MAIN_COLLECTION = "polskie_prawo"
 
 DATA_SOURCES = [
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19970880553/U/D19970553Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1997/553/text/U/D19970553Lj.pdf",
         "file_path": "data/rag/kodeks_karny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Karny"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19640160093/U/D19640093Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1964/93/text/U/D19640093Lj.pdf",
         "file_path": "data/rag/kodeks_cywilny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Cywilny"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19740240141/U/D19740141Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1974/141/text/U/D19740141Lj.pdf",
         "file_path": "data/rag/kodeks_pracy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Pracy"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19640090059/U/D19640059Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1964/59/text/U/D19640059Lj.pdf",
         "file_path": "data/rag/kodeks_rodzinny_i_opiekunczy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Rodzinny i Opiekuńczy"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19710120114/U/D19710114Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1971/114/text/U/D19710114Lj.pdf",
         "file_path": "data/rag/kodeks_wykroczen.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Wykroczeń"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19970780483/U/D19970483Lj.pdf",
+        "url": "https://api.sejm.gov.pl/eli/acts/DU/1997/483/text/U/D19970483Lj.pdf",
         "file_path": "data/rag/konstytucja_rp.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Konstytucja RP"
@@ -58,6 +58,7 @@ CONFIG = {
         "TOP_K": 12,
         "FETCH_K": 100,
         "RERANKING_THRESHOLD": -4.0,
+        "RERANKER_QUERY_MAX_TOKENS": 128,
     },
 
     "NAME_SESSION_CONFIG": {
@@ -72,7 +73,7 @@ CONFIG = {
 
     "GENERATING_CONFIG": {
         "max_seq_length": 8192,
-        "max_new_tokens": 1700,
+        "max_new_tokens": 3072,
         "temperature": 0.1,
         "repetition_penalty": 1.05,
     },

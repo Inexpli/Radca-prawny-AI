@@ -115,6 +115,15 @@ if "session_id" not in st.session_state:
     init_new_session()
 
 with st.sidebar:
+    max_new_tokens = st.slider(
+        "Limit generowania odpowiedzi (tokeny)",
+        min_value=512,
+        max_value=4096,
+        step=256,
+        value=CONFIG["GENERATING_CONFIG"]["max_new_tokens"],
+        help="Maksymalna długość odpowiedzi. Przydatne dla rozbudowanych opinii.",
+    )
+
     if st.button("Nowy czat", use_container_width=True, type="secondary"):
         save_current_session()
         init_new_session()
@@ -196,7 +205,11 @@ if prompt := st.chat_input("O co chcesz zapytać?"):
             current_input = f"KONTEKST PRAWNY:\n{context_text}\n\nPYTANIE:\n{prompt}"
             messages.append({"role": "user", "content": current_input})
 
-            gen_kwargs, streamer, thread = advisor.generate_response(prompt, st.session_state.messages[:-1])
+            gen_kwargs, streamer, thread, generation_status = advisor.generate_response(
+                prompt,
+                st.session_state.messages[:-1],
+                max_new_tokens=max_new_tokens,
+            )
             
             if gen_kwargs is None:
                 full_response = "Brak przepisów w bazie danych. Wykonaj `python ingest_data.py` aby dodać akty prawne do bazy przed zadawaniem pytań."
@@ -206,6 +219,12 @@ if prompt := st.chat_input("O co chcesz zapytać?"):
                     clean_text = new_text.replace("<|im_end|>", "")
                     full_response += clean_text
                     message_placeholder.markdown(full_response + "▌")
+                thread.join()
+                if generation_status["limit_reached"]:
+                    st.warning(
+                        "Odpowiedź mogła zostać ucięta po osiągnięciu limitu tokenów. "
+                        "Zwiększ limit w panelu bocznym lub poproś o kontynuację."
+                    )
 
         message_placeholder.markdown(full_response)
         response = full_response

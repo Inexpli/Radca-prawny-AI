@@ -9,6 +9,13 @@ from docling.document_converter import DocumentConverter
 from fastembed import SparseTextEmbedding
 from config import CONFIG, DATA_SOURCES
 
+ARTICLE_PATTERN = re.compile(
+    r'^(?:(?:[#*+\-]+\s*)|(?:\d+\.\s+))?(?:\*\*)?Art\.\s+'
+    r'(\d+[a-z]{0,3}(?:\s*(?:\[\s*\d+[a-z]{0,2}\s*\]|\^\s*\d+[a-z]{0,2}|\s+\d+[a-z]{0,2}))?)'
+    r'\s*\.(?:\*\*)?',
+    re.IGNORECASE,
+)
+
 
 def ensure_directories(path: str) -> None:
     """Tworzy katalogi, jeśli nie istnieją."""
@@ -47,7 +54,7 @@ def clean_noise(text: str) -> str:
             skip_block = True
             continue
         
-        if re.match(r'^-?\s*Art\.', s_line):
+        if ARTICLE_PATTERN.match(s_line):
             skip_block = False
             
         if not skip_block:
@@ -60,7 +67,6 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
     """
     Parsuje polskie akty prawne (Kodeksy, Konstytucję) dzieląc je na artykuły.
     """
-    art_pattern = re.compile(r'^(?:- )?Art\.\s+(\d+[a-z]?)\.', re.MULTILINE)
     chapter_pattern = re.compile(r'^##\s+(Rozdział\s+[IVXLCDM]+|[IVXLCDM]+\.)', re.MULTILINE | re.IGNORECASE)
     
     chunks = []
@@ -79,7 +85,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
             current_chapter = line.replace("##", "").strip()
             continue
 
-        art_match = art_pattern.match(line)
+        art_match = ARTICLE_PATTERN.match(line)
         if art_match:
             if current_art_num:
                 full_text = "\n".join(current_content).strip()

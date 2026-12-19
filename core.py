@@ -3,7 +3,7 @@ from unsloth import FastLanguageModel
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from fastembed import SparseTextEmbedding
 from qdrant_client import QdrantClient, models
-from typing import List, Dict, Text
+from typing import Any, Dict, List, Optional, Text, Tuple
 from transformers import TextIteratorStreamer
 from rich.console import Console
 from rich.rule import Rule
@@ -72,7 +72,13 @@ class LegalAdvisorAI:
         if not hits:
             return []
 
-        cross_inp = [[query, hit.payload.get('text', '')] for hit in hits]
+        query_tokens = self.reranker.tokenizer(query, add_special_tokens=False)["input_ids"]
+        max_query_tokens = CONFIG["RAG"]["RERANKER_QUERY_MAX_TOKENS"]
+        if len(query_tokens) > max_query_tokens:
+            head_size = max_query_tokens // 2
+            query_tokens = query_tokens[:head_size] + query_tokens[-(max_query_tokens - head_size):]
+        rerank_query = self.reranker.tokenizer.decode(query_tokens, skip_special_tokens=True)
+        cross_inp = [[rerank_query, hit.payload.get('text', '')] for hit in hits]
         cross_scores = self.reranker.predict(cross_inp)
 
         for idx, hit in enumerate(hits):
@@ -139,7 +145,17 @@ class LegalAdvisorAI:
 
         return cleaned_title
 
-    def generate_response(self, user_query: str, chat_history: List[Dict]) -> str:
+    def generate_response(
+        self,
+        user_query: str,
+        chat_history: List[Dict],
+        max_new_tokens: Optional[int] = None,
+    ) -> Tuple[
+        Optional[Dict[str, Any]],
+        Optional[TextIteratorStreamer],
+        Optional[Thread],
+        Optional[Dict[str, bool]],
+    ]:
         """Główna pętla generująca odpowiedź."""
 
         error = False   
@@ -169,7 +185,7 @@ class LegalAdvisorAI:
             context_text += f"=== {source} | {article} ===\n{text_content}\n\n"
         
         if not context_text:
-            return None, None, None
+            return None, None, None, None
 
         messages = [{"role": "system", "content": PROMPTS["SYSTEM_PROMPT"]}]
         messages.extend(chat_history[-4:])
@@ -185,10 +201,15 @@ class LegalAdvisorAI:
             decode_kwargs={"skip_special_tokens": True, "clean_up_tokenization_spaces": True}
         )
         
+        output_limit = (
+            CONFIG["GENERATING_CONFIG"]["max_new_tokens"]
+            if max_new_tokens is None
+            else max_new_tokens
+        )
         gen_kwargs = dict(
             **inputs,
             streamer=streamer,
-            max_new_tokens=CONFIG["GENERATING_CONFIG"]["max_new_tokens"],
+            max_new_tokens=output_limit,
             temperature=CONFIG["GENERATING_CONFIG"]["temperature"],
             repetition_penalty=CONFIG["GENERATING_CONFIG"]["repetition_penalty"],
             do_sample=True,
@@ -196,10 +217,18 @@ class LegalAdvisorAI:
             eos_token_id=self.tokenizer.eos_token_id
         )
 
-        thread = Thread(target=self.model.generate, kwargs=gen_kwargs, daemon=True)
+        generation_status = {"limit_reached": False}
+
+        def generate():
+            outputs = self.model.generate(**gen_kwargs)
+            output_sequences = getattr(outputs, "sequences", outputs)
+            generated_tokens = output_sequences.shape[-1] - inputs.input_ids.shape[-1]
+            generation_status["limit_reached"] = generated_tokens >= output_limit
+
+        thread = Thread(target=generate, daemon=True)
         thread.start()
 
-        return gen_kwargs, streamer, thread
+        return gen_kwargs, streamer, thread, generation_status
 
     def close(self):
         self.client.close()
