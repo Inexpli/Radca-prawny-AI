@@ -8,6 +8,7 @@ from transformers import TextIteratorStreamer
 from rich.console import Console
 from rich.rule import Rule
 from config import CONFIG, PROMPTS
+from rag_utils import generation_token_budget, truncate_reranker_query
 from threading import Thread
 
 
@@ -76,12 +77,8 @@ class LegalAdvisorAI:
         if not hits:
             return []
 
-        query_tokens = self.reranker.tokenizer(query, add_special_tokens=False)["input_ids"]
         max_query_tokens = CONFIG["RAG"]["RERANKER_QUERY_MAX_TOKENS"]
-        if len(query_tokens) > max_query_tokens:
-            head_size = max_query_tokens // 2
-            query_tokens = query_tokens[:head_size] + query_tokens[-(max_query_tokens - head_size):]
-        rerank_query = self.reranker.tokenizer.decode(query_tokens, skip_special_tokens=True)
+        rerank_query = truncate_reranker_query(query, self.reranker.tokenizer, max_query_tokens)
         cross_inp = [[rerank_query, hit.payload.get('text', '')] for hit in hits]
         cross_scores = self.reranker.predict(cross_inp)
 
@@ -99,7 +96,10 @@ class LegalAdvisorAI:
         last_user_msg = next((m['content'] for m in reversed(chat_history) if m['role'] == 'user'), None)
         
         if last_user_msg:
-            score = self.reranker.predict([[last_user_msg, user_query]])[0]
+            max_query_tokens = CONFIG["RAG"]["RERANKER_QUERY_MAX_TOKENS"]
+            previous = truncate_reranker_query(last_user_msg, self.reranker.tokenizer, max_query_tokens)
+            current = truncate_reranker_query(user_query, self.reranker.tokenizer, max_query_tokens)
+            score = self.reranker.predict([[previous, current]])[0]
             if score <= CONFIG["RAG"]["RERANKING_THRESHOLD"]:
                 return user_query
 
@@ -210,12 +210,9 @@ class LegalAdvisorAI:
             if max_new_tokens is None
             else max_new_tokens
         )
-        available_tokens = CONFIG["GENERATING_CONFIG"]["max_seq_length"] - inputs.input_ids.shape[1]
-        if available_tokens <= 0:
-            raise ValueError(
-                "Prompt przekracza maksymalną długość kontekstu modelu; skróć historię lub kontekst prawny."
-            )
-        output_limit = min(output_limit, available_tokens)
+        output_limit = generation_token_budget(
+            output_limit, CONFIG["GENERATING_CONFIG"]["max_seq_length"], inputs.input_ids.shape[1]
+        )
         gen_kwargs = dict(
             **inputs,
             streamer=streamer,

@@ -1,21 +1,23 @@
+from __future__ import annotations
+
 import re
 import os
 import uuid
-import requests
 from typing import Dict, List
-from qdrant_client import QdrantClient
-from qdrant_client.http import models
-from sentence_transformers import SentenceTransformer
-from docling.document_converter import DocumentConverter
-from fastembed import SparseTextEmbedding
+from typing import TYPE_CHECKING
 from config import CONFIG, DATA_SOURCES
 
+if TYPE_CHECKING:
+    from qdrant_client import QdrantClient
+    from sentence_transformers import SentenceTransformer
+
 ARTICLE_PATTERN = re.compile(
-    r'^(?:(?:[#*+\-]+\s*)|(?:\d+\.\s+))?(?:\*\*)?Art\.\s+'
+    r'^(?:(?:[#*+\-]+\s*)|(?:\d+\.\s+))?(?:&lt;|<|\[)?(?:\*\*)?Art\.\s+'
     r'(?P<number>\d+[a-z]{0,3})'
     r'(?:\s*\[\s*(?P<index_bracket>\d+[a-z]{0,2})\s*\]'
     r'|\s*\^\s*(?P<index_caret>\d+[a-z]{0,2})'
-    r'|\s+(?P<index_spaced>\d+[a-z]{0,2}))?'
+    r'|\s+(?P<index_spaced>\d+[a-z]{0,2})'
+    r'|(?P<index_super>[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]{0,2}))?'
     r'\s*\.(?:\*\*)?',
     re.IGNORECASE,
 )
@@ -31,6 +33,8 @@ def ensure_directories(path: str) -> None:
 
 def download_pdf(source_url: str, pdf_path: str) -> None:
     """Pobiera PDF i odrzuca odpowiedzi HTML zwrócone przez serwer zamiast dokumentu."""
+    import requests
+
     ensure_directories(pdf_path)
     try:
         with requests.get(source_url, timeout=120, allow_redirects=True) as response:
@@ -48,6 +52,8 @@ def download_pdf(source_url: str, pdf_path: str) -> None:
 
 def convert_pdf_to_markdown(source_url: str, output_path: str) -> None:
     """Konwertuje plik PDF z podanego URL do formatu Markdown i zapisuje go lokalnie."""
+    from docling.document_converter import DocumentConverter
+
     ensure_directories(output_path)
     pdf_path = os.path.splitext(output_path)[0] + ".pdf"
 
@@ -95,6 +101,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
     lines = text.split('\n')
     
     current_chapter = "Brak rozdziału / Część ogólna"
+    article_chapter = current_chapter
     current_art_num = None
     current_content = []
     
@@ -116,7 +123,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
                         "text": full_text,
                         "metadata": {
                             "source": source_label,
-                            "chapter": current_chapter,
+                            "chapter": article_chapter,
                             "article": f"Art. {current_art_num}"
                         }
                     })
@@ -125,6 +132,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
                 art_match.group("index_bracket")
                 or art_match.group("index_caret")
                 or art_match.group("index_spaced")
+                or art_match.group("index_super")
             )
             if article_index:
                 article_index = "".join(
@@ -134,6 +142,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
                     for character in article_index
                 )
             current_art_num = f"{art_match.group('number')}{article_index or ''}"
+            article_chapter = current_chapter
             current_content = [line]
         else:
             if current_art_num:
@@ -144,7 +153,7 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
             "text": "\n".join(current_content).strip(),
             "metadata": {
                 "source": source_label,
-                "chapter": current_chapter,
+                "chapter": article_chapter,
                 "article": f"Art. {current_art_num}"
             }
         })
@@ -160,6 +169,9 @@ def process_and_index(client: QdrantClient, embedder: SentenceTransformer, confi
     - Dynamiczne wykrywanie wymiarowości modelu
     - Zoptymalizowany upload
     """
+    from qdrant_client.http import models
+    from fastembed import SparseTextEmbedding
+
     collection_name = config["collection_name"]
     file_path = config["file_path"]
     source_url = config.get("url")
@@ -255,6 +267,8 @@ def process_and_index(client: QdrantClient, embedder: SentenceTransformer, confi
     
     
 def main():
+    from qdrant_client import QdrantClient
+    from sentence_transformers import SentenceTransformer
 
     print("LOG: Inicjalizacja modelu embeddingów (to może chwilę potrwać)...")
     embedder = SentenceTransformer(CONFIG["DENSE_MODEL"], device="cuda")

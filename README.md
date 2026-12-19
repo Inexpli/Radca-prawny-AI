@@ -77,6 +77,18 @@ Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne 
     python ingest_data.py
     ```
 
+   Skrypt usuwa istniejącą kolekcję wskazaną w `SEARCHING_COLLECTION` i buduje ją ponownie.
+   Po aktualizacji parsera uruchom go ponownie, aby uwzględnić wcześniej pominięte artykuły.
+   Jeśli kolekcja zawiera własne dane, wykonaj ich kopię przed uruchomieniem.
+
+### Testy regresji
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Testy parsera i limitów tokenów działają bez GPU i pobierania modeli.
+
 ## ▶️ Użycie
 
 Możesz korzystać z systemu na dwa sposoby.
