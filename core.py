@@ -3,11 +3,12 @@ from unsloth import FastLanguageModel
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from fastembed import SparseTextEmbedding
 from qdrant_client import QdrantClient, models
-from typing import List, Dict, Text
+from typing import Any, Dict, List, Optional, Text, Tuple
 from transformers import TextIteratorStreamer
 from rich.console import Console
 from rich.rule import Rule
 from config import CONFIG, PROMPTS
+from rag_utils import generation_token_budget, truncate_reranker_query
 from threading import Thread
 
 
@@ -33,7 +34,11 @@ class LegalAdvisorAI:
         self.console.print("2. [dim]Ładowanie modeli embeddingowych...[/dim]")
         self.dense_embedder = SentenceTransformer(CONFIG["DENSE_MODEL"], device="cuda")
         self.sparse_embedder = SparseTextEmbedding(CONFIG["SPARSE_MODEL"], device="cuda")
-        self.reranker = CrossEncoder(CONFIG["RERANKER_MODEL"], device="cuda")
+        self.reranker = CrossEncoder(
+            CONFIG["RERANKER_MODEL"],
+            device="cuda",
+            max_length=CONFIG["RAG"]["RERANKER_MAX_LENGTH"],
+        )
 
         self.console.print("3. [dim]Inicjalizacja modelu...[/dim]")
         self.model, self.tokenizer = FastLanguageModel.from_pretrained(
@@ -72,7 +77,9 @@ class LegalAdvisorAI:
         if not hits:
             return []
 
-        cross_inp = [[query, hit.payload.get('text', '')] for hit in hits]
+        max_query_tokens = CONFIG["RAG"]["RERANKER_QUERY_MAX_TOKENS"]
+        rerank_query = truncate_reranker_query(query, self.reranker.tokenizer, max_query_tokens)
+        cross_inp = [[rerank_query, hit.payload.get('text', '')] for hit in hits]
         cross_scores = self.reranker.predict(cross_inp)
 
         for idx, hit in enumerate(hits):
@@ -89,7 +96,10 @@ class LegalAdvisorAI:
         last_user_msg = next((m['content'] for m in reversed(chat_history) if m['role'] == 'user'), None)
         
         if last_user_msg:
-            score = self.reranker.predict([[last_user_msg, user_query]])[0]
+            max_query_tokens = CONFIG["RAG"]["RERANKER_QUERY_MAX_TOKENS"]
+            previous = truncate_reranker_query(last_user_msg, self.reranker.tokenizer, max_query_tokens)
+            current = truncate_reranker_query(user_query, self.reranker.tokenizer, max_query_tokens)
+            score = self.reranker.predict([[previous, current]])[0]
             if score <= CONFIG["RAG"]["RERANKING_THRESHOLD"]:
                 return user_query
 
@@ -139,7 +149,17 @@ class LegalAdvisorAI:
 
         return cleaned_title
 
-    def generate_response(self, user_query: str, chat_history: List[Dict]) -> str:
+    def generate_response(
+        self,
+        user_query: str,
+        chat_history: List[Dict],
+        max_new_tokens: Optional[int] = None,
+    ) -> Tuple[
+        Optional[Dict[str, Any]],
+        Optional[TextIteratorStreamer],
+        Optional[Thread],
+        Optional[Dict[str, bool]],
+    ]:
         """Główna pętla generująca odpowiedź."""
 
         error = False   
@@ -169,7 +189,7 @@ class LegalAdvisorAI:
             context_text += f"=== {source} | {article} ===\n{text_content}\n\n"
         
         if not context_text:
-            return None, None, None
+            return None, None, None, None
 
         messages = [{"role": "system", "content": PROMPTS["SYSTEM_PROMPT"]}]
         messages.extend(chat_history[-4:])
@@ -185,10 +205,18 @@ class LegalAdvisorAI:
             decode_kwargs={"skip_special_tokens": True, "clean_up_tokenization_spaces": True}
         )
         
+        output_limit = (
+            CONFIG["GENERATING_CONFIG"]["max_new_tokens"]
+            if max_new_tokens is None
+            else max_new_tokens
+        )
+        output_limit = generation_token_budget(
+            output_limit, CONFIG["GENERATING_CONFIG"]["max_seq_length"], inputs.input_ids.shape[1]
+        )
         gen_kwargs = dict(
             **inputs,
             streamer=streamer,
-            max_new_tokens=CONFIG["GENERATING_CONFIG"]["max_new_tokens"],
+            max_new_tokens=output_limit,
             temperature=CONFIG["GENERATING_CONFIG"]["temperature"],
             repetition_penalty=CONFIG["GENERATING_CONFIG"]["repetition_penalty"],
             do_sample=True,
@@ -196,10 +224,25 @@ class LegalAdvisorAI:
             eos_token_id=self.tokenizer.eos_token_id
         )
 
-        thread = Thread(target=self.model.generate, kwargs=gen_kwargs, daemon=True)
+        generation_status = {"limit_reached": False, "error": None}
+
+        def generate():
+            try:
+                outputs = self.model.generate(**gen_kwargs)
+                output_sequences = getattr(outputs, "sequences", outputs)
+                generated_tokens = output_sequences.shape[-1] - inputs.input_ids.shape[-1]
+                ended_with_eos = output_sequences[0, -1].item() == self.tokenizer.eos_token_id
+                generation_status["limit_reached"] = (
+                    generated_tokens >= output_limit and not ended_with_eos
+                )
+            except Exception as error:
+                generation_status["error"] = str(error)
+                streamer.end()
+
+        thread = Thread(target=generate, daemon=True)
         thread.start()
 
-        return gen_kwargs, streamer, thread
+        return gen_kwargs, streamer, thread, generation_status
 
     def close(self):
         self.client.close()

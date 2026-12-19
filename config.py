@@ -4,44 +4,51 @@ import textwrap
 MAIN_COLLECTION = "polskie_prawo"
 
 
+def _eli_pdf(year: int, position: int) -> str:
+    return f"https://api.sejm.gov.pl/eli/acts/DU/{year}/{position}/text/U/D{year}{position:04d}Lj.pdf"
+
+
 DATA_SOURCES = [
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19970880553/U/D19970553Lj.pdf",
+        "url": _eli_pdf(1997, 553),
         "file_path": "data/rag/kodeks_karny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Karny"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19640160093/U/D19640093Lj.pdf",
+        "url": _eli_pdf(1964, 93),
         "file_path": "data/rag/kodeks_cywilny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Cywilny"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19740240141/U/D19740141Lj.pdf",
+        "url": _eli_pdf(1974, 141),
         "file_path": "data/rag/kodeks_pracy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Pracy"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19640090059/U/D19640059Lj.pdf",
+        "url": _eli_pdf(1964, 59),
         "file_path": "data/rag/kodeks_rodzinny_i_opiekunczy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Rodzinny i Opiekuńczy"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19710120114/U/D19710114Lj.pdf",
+        "url": _eli_pdf(1971, 114),
         "file_path": "data/rag/kodeks_wykroczen.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Wykroczeń"
     },
     {
-        "url": "https://isap.sejm.gov.pl/isap.nsf/download.xsp/WDU19970780483/U/D19970483Lj.pdf",
+        "url": _eli_pdf(1997, 483),
         "file_path": "data/rag/konstytucja_rp.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Konstytucja RP"
     }
 ]
+
+
+UI_MAX_NEW_TOKENS = {"min": 512, "max": 4096, "step": 128}
 
 
 CONFIG = {
@@ -58,6 +65,8 @@ CONFIG = {
         "TOP_K": 12,
         "FETCH_K": 100,
         "RERANKING_THRESHOLD": -4.0,
+        "RERANKER_QUERY_MAX_TOKENS": 128,
+        "RERANKER_MAX_LENGTH": 512,
     },
 
     "NAME_SESSION_CONFIG": {
@@ -72,7 +81,7 @@ CONFIG = {
 
     "GENERATING_CONFIG": {
         "max_seq_length": 8192,
-        "max_new_tokens": 1700,
+        "max_new_tokens": 3072,
         "temperature": 0.1,
         "repetition_penalty": 1.05,
     },

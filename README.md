@@ -37,7 +37,7 @@ System łączy **Wyszukiwanie Hybrydowe** (Semantyczne + Słowa Kluczowe) i **Re
 
 ## 📚 Baza Wiedzy
 
-Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne (aktualne wersje z ISAP):
+Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne (aktualne wersje z API ELI Sejmu RP):
 * Konstytucja Rzeczypospolitej Polskiej
 * Kodeks Karny (KK)
 * Kodeks Cywilny (KC)
@@ -76,6 +76,18 @@ Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne 
     ```bash
     python ingest_data.py
     ```
+
+   Skrypt usuwa istniejącą kolekcję wskazaną w `SEARCHING_COLLECTION` i buduje ją ponownie.
+   Po aktualizacji parsera uruchom go ponownie, aby uwzględnić wcześniej pominięte artykuły.
+   Jeśli kolekcja zawiera własne dane, wykonaj ich kopię przed uruchomieniem.
+
+### Testy regresji
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Testy parsera i limitów tokenów działają bez GPU i pobierania modeli.
 
 ## ▶️ Użycie
 
