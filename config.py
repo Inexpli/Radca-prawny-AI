@@ -4,44 +4,51 @@ import textwrap
 MAIN_COLLECTION = "polskie_prawo"
 
 
+def _eli_pdf(year: int, position: int) -> str:
+    return f"https://api.sejm.gov.pl/eli/acts/DU/{year}/{position}/text/U/D{year}{position:04d}Lj.pdf"
+
+
 DATA_SOURCES = [
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1997/553/text/U/D19970553Lj.pdf",
+        "url": _eli_pdf(1997, 553),
         "file_path": "data/rag/kodeks_karny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Karny"
     },
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1964/93/text/U/D19640093Lj.pdf",
+        "url": _eli_pdf(1964, 93),
         "file_path": "data/rag/kodeks_cywilny.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Cywilny"
     },
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1974/141/text/U/D19740141Lj.pdf",
+        "url": _eli_pdf(1974, 141),
         "file_path": "data/rag/kodeks_pracy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Pracy"
     },
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1964/59/text/U/D19640059Lj.pdf",
+        "url": _eli_pdf(1964, 59),
         "file_path": "data/rag/kodeks_rodzinny_i_opiekunczy.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Rodzinny i Opiekuńczy"
     },
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1971/114/text/U/D19710114Lj.pdf",
+        "url": _eli_pdf(1971, 114),
         "file_path": "data/rag/kodeks_wykroczen.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Kodeks Wykroczeń"
     },
     {
-        "url": "https://api.sejm.gov.pl/eli/acts/DU/1997/483/text/U/D19970483Lj.pdf",
+        "url": _eli_pdf(1997, 483),
         "file_path": "data/rag/konstytucja_rp.md",
         "collection_name": MAIN_COLLECTION,
         "source_label": "Konstytucja RP"
     }
 ]
+
+
+UI_MAX_NEW_TOKENS = {"min": 512, "max": 4096, "step": 128}
 
 
 CONFIG = {
@@ -59,6 +66,7 @@ CONFIG = {
         "FETCH_K": 100,
         "RERANKING_THRESHOLD": -4.0,
         "RERANKER_QUERY_MAX_TOKENS": 128,
+        "RERANKER_MAX_LENGTH": 512,
     },
 
     "NAME_SESSION_CONFIG": {

@@ -33,7 +33,11 @@ class LegalAdvisorAI:
         self.console.print("2. [dim]Ładowanie modeli embeddingowych...[/dim]")
         self.dense_embedder = SentenceTransformer(CONFIG["DENSE_MODEL"], device="cuda")
         self.sparse_embedder = SparseTextEmbedding(CONFIG["SPARSE_MODEL"], device="cuda")
-        self.reranker = CrossEncoder(CONFIG["RERANKER_MODEL"], device="cuda")
+        self.reranker = CrossEncoder(
+            CONFIG["RERANKER_MODEL"],
+            device="cuda",
+            max_length=CONFIG["RAG"]["RERANKER_MAX_LENGTH"],
+        )
 
         self.console.print("3. [dim]Inicjalizacja modelu...[/dim]")
         self.model, self.tokenizer = FastLanguageModel.from_pretrained(
@@ -206,6 +210,12 @@ class LegalAdvisorAI:
             if max_new_tokens is None
             else max_new_tokens
         )
+        available_tokens = CONFIG["GENERATING_CONFIG"]["max_seq_length"] - inputs.input_ids.shape[1]
+        if available_tokens <= 0:
+            raise ValueError(
+                "Prompt przekracza maksymalną długość kontekstu modelu; skróć historię lub kontekst prawny."
+            )
+        output_limit = min(output_limit, available_tokens)
         gen_kwargs = dict(
             **inputs,
             streamer=streamer,
@@ -217,13 +227,20 @@ class LegalAdvisorAI:
             eos_token_id=self.tokenizer.eos_token_id
         )
 
-        generation_status = {"limit_reached": False}
+        generation_status = {"limit_reached": False, "error": None}
 
         def generate():
-            outputs = self.model.generate(**gen_kwargs)
-            output_sequences = getattr(outputs, "sequences", outputs)
-            generated_tokens = output_sequences.shape[-1] - inputs.input_ids.shape[-1]
-            generation_status["limit_reached"] = generated_tokens >= output_limit
+            try:
+                outputs = self.model.generate(**gen_kwargs)
+                output_sequences = getattr(outputs, "sequences", outputs)
+                generated_tokens = output_sequences.shape[-1] - inputs.input_ids.shape[-1]
+                ended_with_eos = output_sequences[0, -1].item() == self.tokenizer.eos_token_id
+                generation_status["limit_reached"] = (
+                    generated_tokens >= output_limit and not ended_with_eos
+                )
+            except Exception as error:
+                generation_status["error"] = str(error)
+                streamer.end()
 
         thread = Thread(target=generate, daemon=True)
         thread.start()

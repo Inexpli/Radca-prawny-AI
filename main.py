@@ -24,7 +24,11 @@ if __name__ == "__main__":
                 continue
             if not q: continue
             
-            gen_kwargs, streamer, thread = advisor.generate_response(q, history)
+            try:
+                gen_kwargs, streamer, thread, generation_status = advisor.generate_response(q, history)
+            except ValueError as error:
+                advisor.console.print(f"[red]Nie można rozpocząć generowania: {error}[/red]")
+                continue
 
             if gen_kwargs is None:
                 advisor.console.print("[red]Brak przepisów w bazie danych. Wykonaj `python ingest_data.py` aby dodać akty prawne do bazy przed zadawaniem pytań.[/red]")
@@ -42,6 +46,15 @@ if __name__ == "__main__":
                     full_response += new_text
                     cleaned_partial = SPECIAL_TOKEN_RE.sub("", full_response).strip()
                     live.update(Panel(Markdown(cleaned_partial), title="Opinia Prawna", border_style="cyan", expand=False))
+
+            thread.join()
+            if generation_status["error"]:
+                advisor.console.print(f"[red]Błąd generowania odpowiedzi: {generation_status['error']}[/red]")
+            if generation_status["limit_reached"]:
+                advisor.console.print(
+                    "[yellow]Odpowiedź mogła zostać ucięta po osiągnięciu limitu tokenów. "
+                    "Zwiększ GENERATING_CONFIG['max_new_tokens'] w config.py.[/yellow]"
+                )
             
             cleaned_response = SPECIAL_TOKEN_RE.sub("", full_response).strip().rstrip('"').rstrip("'")
             

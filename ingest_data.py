@@ -1,7 +1,8 @@
 import re
 import os
 import uuid
-from typing import List, Dict
+import requests
+from typing import Dict, List
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from sentence_transformers import SentenceTransformer
@@ -11,10 +12,14 @@ from config import CONFIG, DATA_SOURCES
 
 ARTICLE_PATTERN = re.compile(
     r'^(?:(?:[#*+\-]+\s*)|(?:\d+\.\s+))?(?:\*\*)?Art\.\s+'
-    r'(\d+[a-z]{0,3}(?:\s*(?:\[\s*\d+[a-z]{0,2}\s*\]|\^\s*\d+[a-z]{0,2}|\s+\d+[a-z]{0,2}))?)'
+    r'(?P<number>\d+[a-z]{0,3})'
+    r'(?:\s*\[\s*(?P<index_bracket>\d+[a-z]{0,2})\s*\]'
+    r'|\s*\^\s*(?P<index_caret>\d+[a-z]{0,2})'
+    r'|\s+(?P<index_spaced>\d+[a-z]{0,2}))?'
     r'\s*\.(?:\*\*)?',
     re.IGNORECASE,
 )
+SUPERSCRIPT_DIGITS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 
 def ensure_directories(path: str) -> None:
@@ -24,17 +29,34 @@ def ensure_directories(path: str) -> None:
         os.makedirs(directory)
 
 
+def download_pdf(source_url: str, pdf_path: str) -> None:
+    """Pobiera PDF i odrzuca odpowiedzi HTML zwrócone przez serwer zamiast dokumentu."""
+    ensure_directories(pdf_path)
+    try:
+        with requests.get(source_url, timeout=120, allow_redirects=True) as response:
+            response.raise_for_status()
+            content = response.content
+    except requests.TooManyRedirects as error:
+        raise RuntimeError(f"Zbyt wiele przekierowań podczas pobierania {source_url}") from error
+
+    if not content.startswith(b"%PDF"):
+        raise RuntimeError(f"Adres {source_url} nie zwrócił pliku PDF.")
+
+    with open(pdf_path, "wb") as file:
+        file.write(content)
+
+
 def convert_pdf_to_markdown(source_url: str, output_path: str) -> None:
     """Konwertuje plik PDF z podanego URL do formatu Markdown i zapisuje go lokalnie."""
     ensure_directories(output_path)
-    
-    # if os.path.exists(output_path):
-    #     print(f"LOG: Plik {output_path} już istnieje. Pomijam konwersję.")
-    #     return
+    pdf_path = os.path.splitext(output_path)[0] + ".pdf"
 
-    print(f"LOG: Konwertowanie {source_url} -> {output_path} ...")
+    print(f"LOG: Pobieranie {source_url} -> {pdf_path} ...")
+    download_pdf(source_url, pdf_path)
+
+    print(f"LOG: Konwertowanie {pdf_path} -> {output_path} ...")
     converter = DocumentConverter()
-    doc = converter.convert(source_url).document
+    doc = converter.convert(pdf_path).document
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(doc.export_to_markdown())
@@ -99,7 +121,19 @@ def parse_legal_act(text: str, source_label: str) -> List[Dict]:
                         }
                     })
             
-            current_art_num = art_match.group(1)
+            article_index = (
+                art_match.group("index_bracket")
+                or art_match.group("index_caret")
+                or art_match.group("index_spaced")
+            )
+            if article_index:
+                article_index = "".join(
+                    character.translate(SUPERSCRIPT_DIGITS)
+                    if character.isdigit()
+                    else character
+                    for character in article_index
+                )
+            current_art_num = f"{art_match.group('number')}{article_index or ''}"
             current_content = [line]
         else:
             if current_art_num:

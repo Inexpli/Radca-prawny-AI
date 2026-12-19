@@ -37,7 +37,7 @@ System łączy **Wyszukiwanie Hybrydowe** (Semantyczne + Słowa Kluczowe) i **Re
 
 ## 📚 Baza Wiedzy
 
-Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne (aktualne wersje z ISAP):
+Projekt automatycznie pobiera, przetwarza i indeksuje następujące akty prawne (aktualne wersje z API ELI Sejmu RP):
 * Konstytucja Rzeczypospolitej Polskiej
 * Kodeks Karny (KK)
 * Kodeks Cywilny (KC)
